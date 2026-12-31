@@ -1,0 +1,40 @@
+# Maven
+target/
+*.jar
+*.war
+!.mvn/wrapper/maven-wrapper.jar
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.settings/
+.classpath
+.project
+.factorypath
+
+# Node
+node_modules/
+dist/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Data
+data/
+logs/
+*.db
+
+# Env
+.env
+.env.local
+
+# OnlyOffice 静态资源已纳入版本控制（约 1.2GB，含字体/WASM，不频繁更新）。
+# 克隆本项目后即可直接使用，无需再从外部仓库拉取。
+# 仅排除 precompress.sh 生成的派生压缩产物 —— 需要时本地运行该脚本即可生成。
+onlyoffice/**/*.br
+onlyoffice/**/*.gz
+
+# 备份文件
+*.bak

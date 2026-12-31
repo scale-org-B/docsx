@@ -1,0 +1,907 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>文档比对 - docsx</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        html, body { height: 100%; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; overflow: hidden; }
+
+        .header {
+            height: 48px;
+            background: #1f2937;
+            color: #fff;
+            display: flex;
+            align-items: center;
+            padding: 0 16px;
+            font-size: 14px;
+            gap: 16px;
+            z-index: 100;
+            position: relative;
+        }
+        .header .title { font-weight: 600; font-size: 16px; }
+        .header .file-name { color: #94a3b8; font-size: 13px; }
+        .header .similarity { color: #4ade80; margin-left: auto; font-weight: 600; }
+        .header .status-badge {
+            padding: 2px 8px;
+            border-radius: 10px;
+            font-size: 11px;
+            font-weight: 600;
+        }
+        .header .status-badge.running { background: #fbbf24; color: #92400e; }
+        .header .status-badge.completed { background: #34d399; color: #064e3b; }
+        .header .status-badge.failed { background: #f87171; color: #7f1d1d; }
+
+        .container {
+            display: flex;
+            height: calc(100% - 48px);
+            position: relative;
+        }
+
+        .doc-panel {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            border-right: 1px solid #e2e8f0;
+            min-width: 0;
+        }
+        .doc-panel:last-of-type { border-right: none; }
+
+        .doc-panel-header {
+            height: 32px;
+            background: #f8fafc;
+            border-bottom: 1px solid #e2e8f0;
+            display: flex;
+            align-items: center;
+            padding: 0 12px;
+            font-size: 12px;
+            color: #475569;
+            font-weight: 500;
+            flex-shrink: 0;
+        }
+        .doc-panel-header .label { 
+            display: inline-block;
+            padding: 1px 6px;
+            border-radius: 3px;
+            font-size: 10px;
+            font-weight: 700;
+            margin-right: 6px;
+        }
+        .doc-panel-header .label-a { background: #dbeafe; color: #1e40af; }
+        .doc-panel-header .label-b { background: #fce7f3; color: #9d174d; }
+
+        .doc-panel-body {
+            flex: 1;
+            position: relative;
+            overflow: hidden;
+        }
+        .doc-panel-body iframe {
+            width: 100%;
+            height: 100%;
+            border: none;
+        }
+
+        .diff-panel {
+            flex: 0 0 340px;
+            min-width: 280px;
+            max-width: 420px;
+            background: #fafbfc;
+            display: flex;
+            flex-direction: column;
+            border-left: 1px solid #e2e8f0;
+        }
+        .diff-panel-header {
+            height: 32px;
+            background: #f1f5f9;
+            border-bottom: 1px solid #e2e8f0;
+            display: flex;
+            align-items: center;
+            padding: 0 12px;
+            font-size: 12px;
+            color: #334155;
+            font-weight: 600;
+        }
+
+        .diff-stats {
+            padding: 8px 12px;
+            background: #f8fafc;
+            border-bottom: 1px solid #e2e8f0;
+            display: flex;
+            gap: 10px;
+            font-size: 11px;
+            color: #64748b;
+            flex-wrap: wrap;
+        }
+        .diff-stats .stat { display: flex; align-items: center; gap: 3px; }
+        .diff-stats .stat-dot { width: 8px; height: 8px; border-radius: 50%; }
+        .diff-stats .stat-dot.add { background: #00D0D9; }
+        .diff-stats .stat-dot.delete { background: #FD3F47; }
+        .diff-stats .stat-dot.modify { background: #dd8a10; }
+        .diff-stats .stat-num { font-weight: 700; color: #1e293b; }
+
+        .diff-filter {
+            padding: 6px 12px;
+            border-bottom: 1px solid #e2e8f0;
+            display: flex;
+            gap: 4px;
+        }
+        .diff-filter button {
+            padding: 2px 8px;
+            border: 1px solid #d1d5db;
+            border-radius: 4px;
+            background: #fff;
+            font-size: 11px;
+            cursor: pointer;
+            transition: all 0.15s;
+        }
+        .diff-filter button:hover { background: #f1f5f9; }
+        .diff-filter button.active { background: #3b82f6; color: #fff; border-color: #3b82f6; }
+
+        .diff-list {
+            flex: 1;
+            overflow-y: auto;
+            padding: 0;
+        }
+
+        .diff-group {
+            border-bottom: 1px solid #f1f5f9;
+            padding: 8px 12px;
+            cursor: pointer;
+            transition: background 0.15s;
+        }
+        .diff-group:hover { background: #f1f5f9; }
+        .diff-group.active { background: #eff6ff; border-left: 3px solid #3b82f6; padding-left: 9px; }
+
+        .diff-type-tag {
+            display: inline-block;
+            padding: 1px 5px;
+            border-radius: 3px;
+            font-size: 10px;
+            font-weight: 700;
+            text-transform: uppercase;
+            margin-right: 6px;
+        }
+        .diff-type-tag.add { background: #cdfafc; color: #0e7490; }
+        .diff-type-tag.delete { background: #fee2e2; color: #991b1b; }
+        .diff-type-tag.modify { background: #fef3c7; color: #92400e; }
+
+        .diff-content {
+            margin-top: 4px;
+            font-size: 12px;
+            line-height: 1.5;
+            word-break: break-all;
+            max-height: 60px;
+            overflow: hidden;
+        }
+        .diff-text-del { background: #fecaca; text-decoration: line-through; color: #991b1b; border-radius: 2px; padding: 0 1px; }
+        .diff-text-add { background: #bbf7d0; color: #166534; border-radius: 2px; padding: 0 1px; }
+
+        .diff-group-count {
+            font-size: 10px;
+            color: #94a3b8;
+            margin-left: 4px;
+        }
+
+        #antline-canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            pointer-events: none;
+            z-index: 9999;
+        }
+
+        .loading-overlay {
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(255,255,255,0.9);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 50;
+        }
+        .loading-overlay .spinner {
+            width: 32px; height: 32px;
+            border: 3px solid #e2e8f0;
+            border-top-color: #3b82f6;
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+        }
+        .loading-overlay .text { margin-top: 8px; font-size: 13px; color: #64748b; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        .error-overlay {
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(255,255,255,0.95);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 50;
+        }
+        .error-overlay .icon { font-size: 36px; margin-bottom: 8px; }
+        .error-overlay .msg { font-size: 14px; color: #991b1b; text-align: center; max-width: 80%; }
+    </style>
+</head>
+<body>
+
+<div class="header">
+    <span class="title">文档比对</span>
+    <span class="file-name" id="headerFileName1" th:text="${fileName1}"></span>
+    <span class="file-name">vs</span>
+    <span class="file-name" id="headerFileName2" th:text="${fileName2}"></span>
+    <span class="similarity" id="headerSimilarity"></span>
+</div>
+
+<div class="container">
+    <!-- Document A Panel -->
+    <div class="doc-panel" id="panelA">
+        <div class="doc-panel-header">
+            <span class="label label-a">A</span>
+            <span id="labelA" th:text="${fileName1}">文档A</span>
+        </div>
+        <div class="doc-panel-body" id="docBodyA">
+            <div class="loading-overlay" id="loadingA">
+                <div class="spinner"></div>
+                <div class="text">加载文档中...</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Document B Panel -->
+    <div class="doc-panel" id="panelB">
+        <div class="doc-panel-header">
+            <span class="label label-b">B</span>
+            <span id="labelB" th:text="${fileName2}">文档B</span>
+        </div>
+        <div class="doc-panel-body" id="docBodyB">
+            <div class="loading-overlay" id="loadingB">
+                <div class="spinner"></div>
+                <div class="text">加载文档中...</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Diff Panel -->
+    <div class="diff-panel" id="diffPanel">
+        <div class="diff-panel-header">差异列表</div>
+        <div class="diff-stats" id="diffStats"></div>
+        <div class="diff-filter" id="diffFilter"></div>
+        <div class="diff-list" id="diffList"></div>
+    </div>
+</div>
+
+<!-- Ant-line Canvas -->
+<canvas id="antline-canvas"></canvas>
+
+<script th:inline="javascript">
+(function() {
+    'use strict';
+
+    // === Data from server ===
+    const SESSION_ID = /*[[${sessionId}]]*/ '';
+    const STATUS = /*[[${status}]]*/ 'PENDING';
+    const RESULT_JSON = /*[[${resultJson}]]*/ null;
+    const ERROR_MSG = /*[[${error}]]*/ null;
+
+    // === Colors ===
+    const COLORS = {
+        add: '#00D0D9',
+        delete: '#FD3F47',
+        modify: '#dd8a10'
+    };
+    const OO_HIGHLIGHT = {
+        add: 'cyan',
+        delete: 'red',
+        modify: 'yellow'
+    };
+
+    // === State ===
+    let compareResult = null;
+    let diffItems = [];
+    let filteredItems = [];
+    let activeFilter = 'all';
+    let activeItemIdx = -1;
+    let connectorA = null;
+    let connectorB = null;
+    let docAReady = false;
+    let docBReady = false;
+    let highlightApplied = false;
+
+    // === OnlyOffice base path ===
+    const OO_BASE = '/onlyoffice/onlyoffice.html';
+
+    // ============================================================
+    // INITIALIZATION
+    // ============================================================
+    function init() {
+        if (ERROR_MSG) {
+            showGlobalError(ERROR_MSG);
+            return;
+        }
+        if (STATUS === 'PENDING' || STATUS === 'RUNNING') {
+            pollStatus();
+            return;
+        }
+        if (STATUS === 'COMPLETED' && RESULT_JSON) {
+            try {
+                compareResult = typeof RESULT_JSON === 'string' ? JSON.parse(RESULT_JSON) : RESULT_JSON;
+            } catch (e) {
+                showGlobalError('解析比对结果失败');
+                return;
+            }
+            initViewer();
+        }
+    }
+
+    function pollStatus() {
+        const interval = setInterval(() => {
+            fetch('/api/compare/status/' + SESSION_ID)
+                .then(r => r.json())
+                .then(res => {
+                    if (res.code === 200) {
+                        const s = res.data.status;
+                        if (s === 'COMPLETED') {
+                            clearInterval(interval);
+                            location.reload();
+                        } else if (s === 'FAILED') {
+                            clearInterval(interval);
+                            showGlobalError('比对失败');
+                        }
+                    }
+                })
+                .catch(() => {});
+        }, 2000);
+    }
+
+    function showGlobalError(msg) {
+        document.getElementById('docBodyA').innerHTML = `<div class="error-overlay"><div class="icon">⚠️</div><div class="msg">${msg}</div></div>`;
+        document.getElementById('docBodyB').innerHTML = `<div class="error-overlay"><div class="icon">⚠️</div><div class="msg">${msg}</div></div>`;
+    }
+
+    // ============================================================
+    // VIEWER INIT
+    // ============================================================
+    function initViewer() {
+        if (compareResult.similarityScore != null) {
+            document.getElementById('headerSimilarity').textContent =
+                '相似度: ' + (compareResult.similarityScore * 100).toFixed(1) + '%';
+        }
+
+        parseDiffItems();
+        renderDiffPanel();
+        loadDocuments();
+        initAntLineCanvas();
+    }
+
+    // ============================================================
+    // DIFF ITEMS PARSING
+    // ============================================================
+    function parseDiffItems() {
+        const totalList = compareResult.totalList || {};
+        diffItems = [];
+
+        for (const [key, val] of Object.entries(totalList)) {
+            if (!val || !val.type) continue;
+            diffItems.push({
+                key: key,
+                type: val.type,
+                pId1: val.pId1 || '',
+                pId2: val.pId2 || '',
+                text1: val.text1 || '',
+                text2: val.text2 || '',
+                paraIdx1: val.paraIdx1 != null ? val.paraIdx1 : -1,
+                paraIdx2: val.paraIdx2 != null ? val.paraIdx2 : -1,
+                segments: val.segments || [],
+                idx1: val.idx1,
+                idx2: val.idx2
+            });
+        }
+
+        filteredItems = [...diffItems];
+    }
+
+    // ============================================================
+    // DIFF PANEL RENDER
+    // ============================================================
+    function renderDiffPanel() {
+        renderStats();
+        renderFilter();
+        renderDiffList();
+    }
+
+    function renderStats() {
+        const counts = { add: 0, delete: 0, modify: 0 };
+        diffItems.forEach(d => { if (counts[d.type] != null) counts[d.type]++; });
+
+        document.getElementById('diffStats').innerHTML = `
+            <div class="stat"><div class="stat-dot add"></div>新增 <span class="stat-num">${counts.add}</span></div>
+            <div class="stat"><div class="stat-dot delete"></div>删除 <span class="stat-num">${counts.delete}</span></div>
+            <div class="stat"><div class="stat-dot modify"></div>修改 <span class="stat-num">${counts.modify}</span></div>
+            <div class="stat">总计 <span class="stat-num">${diffItems.length}</span></div>
+        `;
+    }
+
+    function renderFilter() {
+        const container = document.getElementById('diffFilter');
+        const types = [
+            { key: 'all', label: '全部' },
+            { key: 'add', label: '新增' },
+            { key: 'delete', label: '删除' },
+            { key: 'modify', label: '修改' }
+        ];
+        container.innerHTML = types.map(t =>
+            `<button data-filter="${t.key}" class="${t.key === activeFilter ? 'active' : ''}">${t.label}</button>`
+        ).join('');
+
+        container.addEventListener('click', e => {
+            const btn = e.target.closest('button');
+            if (!btn) return;
+            activeFilter = btn.dataset.filter;
+            container.querySelectorAll('button').forEach(b => b.classList.toggle('active', b.dataset.filter === activeFilter));
+            filteredItems = activeFilter === 'all' ? [...diffItems] : diffItems.filter(d => d.type === activeFilter);
+            renderDiffList();
+        });
+    }
+
+    function renderDiffList() {
+        const container = document.getElementById('diffList');
+        if (filteredItems.length === 0) {
+            container.innerHTML = '<div style="padding:20px;text-align:center;color:#94a3b8;font-size:13px;">无差异项</div>';
+            return;
+        }
+
+        container.innerHTML = filteredItems.map((item, idx) => {
+            const content = buildDiffContent(item);
+            return `<div class="diff-group" data-idx="${idx}">
+                <span class="diff-type-tag ${item.type}">${typeLabel(item.type)}</span>
+                <div class="diff-content">${content}</div>
+            </div>`;
+        }).join('');
+
+        container.addEventListener('click', e => {
+            const group = e.target.closest('.diff-group');
+            if (!group) return;
+            const idx = parseInt(group.dataset.idx);
+            onDiffItemClick(idx);
+        });
+    }
+
+    function typeLabel(type) {
+        return { add: '新增', delete: '删除', modify: '修改' }[type] || type;
+    }
+
+    function buildDiffContent(item) {
+        if (item.type === 'modify' && item.segments && item.segments.length > 0) {
+            return buildSegmentDiffHtml(item.segments, item.text1, item.text2);
+        }
+        if (item.type === 'add') {
+            return `<span class="diff-text-add">${escHtml(truncate(item.text2, 100))}</span>`;
+        }
+        if (item.type === 'delete') {
+            return `<span class="diff-text-del">${escHtml(truncate(item.text1, 100))}</span>`;
+        }
+        return escHtml(truncate(item.text1 || item.text2, 100));
+    }
+
+    function buildSegmentDiffHtml(segments, text1, text2) {
+        let html = '';
+        for (const seg of segments) {
+            if (seg.type === 'DELETE' || seg.type === 'delete') {
+                html += `<span class="diff-text-del">${escHtml(seg.text1 || '')}</span>`;
+            } else if (seg.type === 'ADD' || seg.type === 'add') {
+                html += `<span class="diff-text-add">${escHtml(seg.text2 || '')}</span>`;
+            } else if (seg.type === 'MODIFY' || seg.type === 'modify') {
+                html += `<span class="diff-text-del">${escHtml(seg.text1 || '')}</span>`;
+                html += `<span class="diff-text-add">${escHtml(seg.text2 || '')}</span>`;
+            }
+        }
+        return html || escHtml(truncate(text1 + ' → ' + text2, 120));
+    }
+
+    function escHtml(str) {
+        return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+    function truncate(str, max) {
+        return str && str.length > max ? str.substring(0, max) + '...' : (str || '');
+    }
+
+    // ============================================================
+    // LOAD DOCUMENTS IN ONLYOFFICE
+    // ============================================================
+    function loadDocuments() {
+        loadDocInPanel('A', '/api/compare/file/' + SESSION_ID + '/1');
+        loadDocInPanel('B', '/api/compare/file/' + SESSION_ID + '/2');
+    }
+
+    function loadDocInPanel(side, fileUrl) {
+        const bodyEl = document.getElementById('docBody' + side);
+        const iframe = document.createElement('iframe');
+        iframe.id = 'ooFrame' + side;
+        iframe.src = OO_BASE;
+        iframe.style.cssText = 'width:100%;height:100%;border:none;';
+        bodyEl.appendChild(iframe);
+
+        // 用官方标准方式：document.url 让 OnlyOffice 自行 fetch 文档（同源，无需 CORS）。
+        // 等待 iframe 发来 onlyoffice-ready 再注入 config（官方握手顺序）。
+        let configSent = false;
+        function sendConfig() {
+            if (configSent) return;
+            configSent = true;
+            window.removeEventListener('message', onReady);
+            const labelEl = document.getElementById('label' + side);
+            const docConfig = {
+                document: {
+                    url: location.origin + fileUrl,   // 浏览器直接 fetch 的文档直链
+                    fileType: 'docx',
+                    title: (labelEl && labelEl.textContent) || ('文档' + side + '.docx'),
+                    key: 'docsx-' + SESSION_ID + '-' + side,  // 唯一 key，避免编辑器缓存旧内容
+                    permissions: { edit: false, download: false, print: false }
+                },
+                documentType: 'word',
+                editorConfig: {
+                    mode: 'view',
+                    lang: 'zh-CN',
+                    user: { id: 'docsx-' + side, name: '查看者' },  // 提供用户名，避免"输入协作名称"弹窗
+                    customization: {
+                        toolbarNoTabs: true,
+                        toolbar: false,
+                        header: false,
+                        statusBar: false,
+                        leftMenu: false,
+                        rightMenu: false,
+                        chat: false,
+                        comments: false,
+                        zoom: 80
+                    }
+                }
+            };
+            iframe.contentWindow.postMessage({ type: 'onlyoffice-config', docConfig: docConfig }, '*');
+        }
+        function onReady(event) {
+            if (event.source !== iframe.contentWindow) return;
+            if (!event.data || event.data.type !== 'onlyoffice-ready') return;
+            sendConfig();
+        }
+        window.addEventListener('message', onReady);
+        // 兜底：iframe 加载 1.5s 后若仍未收到 ready，主动发送，避免永久卡住
+        iframe.addEventListener('load', () => setTimeout(sendConfig, 1500));
+    }
+
+    // Listen for OnlyOffice ready events
+    window.addEventListener('message', function(event) {
+        const data = event.data;
+        if (!data || data.type !== 'onlyoffice-document-ready') return;
+
+        // Determine which iframe sent this
+        const frameA = document.getElementById('ooFrameA');
+        const frameB = document.getElementById('ooFrameB');
+
+        if (event.source === (frameA && frameA.contentWindow)) {
+            docAReady = true;
+            hideLoading('A');
+            tryInitConnectors();
+        } else if (event.source === (frameB && frameB.contentWindow)) {
+            docBReady = true;
+            hideLoading('B');
+            tryInitConnectors();
+        }
+    });
+
+    function hideLoading(side) {
+        const el = document.getElementById('loading' + side);
+        if (el) el.style.display = 'none';
+    }
+
+    // ============================================================
+    // CONNECTOR & HIGHLIGHT
+    // ============================================================
+    function tryInitConnectors() {
+        if (!docAReady || !docBReady) return;
+        if (highlightApplied) return;
+        highlightApplied = true;
+
+        // Wait a bit for editor to fully initialize internally
+        setTimeout(() => {
+            initConnectorForSide('A');
+            initConnectorForSide('B');
+            // Give connectors time to connect, then apply highlights
+            setTimeout(applyAllHighlights, 1500);
+        }, 1000);
+    }
+
+    function initConnectorForSide(side) {
+        const iframe = document.getElementById('ooFrame' + side);
+        if (!iframe || !iframe.contentWindow) return;
+
+        try {
+            const ooWindow = iframe.contentWindow;
+            // docEditor is exposed on window by our modified onlyoffice.html
+            if (ooWindow.docEditor && ooWindow.docEditor.createConnector) {
+                const connector = ooWindow.docEditor.createConnector();
+                connector.connect();
+                if (side === 'A') connectorA = connector;
+                else connectorB = connector;
+                console.log('Connector created for side ' + side);
+            } else {
+                console.warn('docEditor.createConnector not available for side ' + side + ', will retry...');
+                // Retry after a delay - editor might not be fully initialized
+                setTimeout(() => initConnectorForSide(side), 2000);
+            }
+        } catch (e) {
+            console.warn('Failed to create connector for side ' + side, e);
+            setTimeout(() => initConnectorForSide(side), 2000);
+        }
+    }
+
+    function applyAllHighlights() {
+        if (diffItems.length === 0) return;
+
+        // Apply highlights for doc A (left)
+        const itemsA = diffItems.filter(d => d.paraIdx1 >= 0 && (d.type === 'delete' || d.type === 'modify'));
+        const itemsB = diffItems.filter(d => d.paraIdx2 >= 0 && (d.type === 'add' || d.type === 'modify'));
+
+        if (connectorA) {
+            applyHighlightBatch(connectorA, itemsA, 'A');
+        }
+        if (connectorB) {
+            applyHighlightBatch(connectorB, itemsB, 'B');
+        }
+    }
+
+    function applyHighlightBatch(connector, items, side) {
+        // Process items one by one with small delays to avoid overwhelming the editor
+        let idx = 0;
+        function next() {
+            if (idx >= items.length) return;
+            const item = items[idx];
+            idx++;
+            applyHighlightSingle(connector, item, side, next);
+        }
+        next();
+    }
+
+    function applyHighlightSingle(connector, item, side, callback) {
+        const paraIdx = side === 'A' ? item.paraIdx1 : item.paraIdx2;
+        const text = side === 'A' ? item.text1 : item.text2;
+        const color = OO_HIGHLIGHT[item.type] || 'yellow';
+
+        if (paraIdx < 0 || !text) {
+            if (callback) setTimeout(callback, 10);
+            return;
+        }
+
+        // For MODIFY with segments, highlight specific portions
+        if (item.type === 'modify' && item.segments && item.segments.length > 0) {
+            applySegmentHighlights(connector, item, side, callback);
+            return;
+        }
+
+        // For ADD/DELETE: highlight the entire paragraph
+        window.Asc = window.Asc || {};
+        window.Asc.scope = { paraIdx: paraIdx, color: color };
+
+        connector.callCommand(function() {
+            var doc = Api.GetDocument();
+            var count = doc.GetElementsCount();
+            var pIdx = Asc.scope.paraIdx;
+            if (pIdx >= count) return;
+            var para = doc.GetElement(pIdx);
+            if (!para || !para.SetHighlight) return;
+            para.SetHighlight(Asc.scope.color);
+        }, function() {
+            if (callback) setTimeout(callback, 50);
+        });
+    }
+
+    function applySegmentHighlights(connector, item, side, callback) {
+        const paraIdx = side === 'A' ? item.paraIdx1 : item.paraIdx2;
+        const segments = item.segments || [];
+        const color = OO_HIGHLIGHT.modify;
+
+        // Find segments that have actual diff content for this side
+        const relevantSegs = [];
+        for (const seg of segments) {
+            const segType = (seg.type || '').toLowerCase();
+            if (side === 'A' && (segType === 'delete' || segType === 'modify') && seg.text1) {
+                relevantSegs.push({ text: seg.text1, pos: seg.pos1 });
+            } else if (side === 'B' && (segType === 'add' || segType === 'modify') && seg.text2) {
+                relevantSegs.push({ text: seg.text2, pos: seg.pos2 });
+            }
+        }
+
+        if (relevantSegs.length === 0) {
+            // Fallback: highlight the whole paragraph
+            window.Asc = window.Asc || {};
+            window.Asc.scope = { paraIdx: paraIdx, color: color };
+            connector.callCommand(function() {
+                var doc = Api.GetDocument();
+                var count = doc.GetElementsCount();
+                if (Asc.scope.paraIdx >= count) return;
+                var para = doc.GetElement(Asc.scope.paraIdx);
+                if (para && para.SetHighlight) para.SetHighlight(Asc.scope.color);
+            }, function() {
+                if (callback) setTimeout(callback, 50);
+            });
+            return;
+        }
+
+        // Highlight each relevant segment by searching within the paragraph
+        let segIdx = 0;
+        function nextSeg() {
+            if (segIdx >= relevantSegs.length) {
+                if (callback) setTimeout(callback, 50);
+                return;
+            }
+            const seg = relevantSegs[segIdx];
+            segIdx++;
+
+            window.Asc = window.Asc || {};
+            window.Asc.scope = { paraIdx: paraIdx, searchText: seg.text, color: color };
+
+            connector.callCommand(function() {
+                var doc = Api.GetDocument();
+                var count = doc.GetElementsCount();
+                if (Asc.scope.paraIdx >= count) return;
+                var para = doc.GetElement(Asc.scope.paraIdx);
+                if (!para || !para.Search) return;
+                var ranges = para.Search(Asc.scope.searchText, true);
+                if (ranges && ranges.length > 0) {
+                    for (var i = 0; i < ranges.length; i++) {
+                        ranges[i].SetHighlight(Asc.scope.color);
+                    }
+                }
+            }, function() {
+                setTimeout(nextSeg, 30);
+            });
+        }
+        nextSeg();
+    }
+
+    // ============================================================
+    // DIFF ITEM CLICK - SCROLL & ANT LINE
+    // ============================================================
+    function onDiffItemClick(idx) {
+        if (idx === activeItemIdx) return;
+        activeItemIdx = idx;
+
+        // Update active state in UI
+        document.querySelectorAll('.diff-group').forEach((el, i) => {
+            el.classList.toggle('active', i === idx);
+        });
+
+        const item = filteredItems[idx];
+        if (!item) return;
+
+        // Scroll both editors to the target paragraph
+        scrollToParaInEditor(connectorA, item.paraIdx1, 'A');
+        scrollToParaInEditor(connectorB, item.paraIdx2, 'B');
+
+        // Draw ant line after a delay for scrolling
+        setTimeout(() => {
+            drawAntLine(item);
+        }, 600);
+    }
+
+    function scrollToParaInEditor(connector, paraIdx, side) {
+        if (!connector || paraIdx < 0) return;
+
+        window.Asc = window.Asc || {};
+        window.Asc.scope = { paraIdx: paraIdx };
+
+        connector.callCommand(function() {
+            var doc = Api.GetDocument();
+            var count = doc.GetElementsCount();
+            if (Asc.scope.paraIdx >= count) return;
+            var para = doc.GetElement(Asc.scope.paraIdx);
+            if (para && para.Select) {
+                para.Select();
+            }
+        }, function() {});
+    }
+
+    // ============================================================
+    // ANT LINE CANVAS
+    // ============================================================
+    let antLineCanvas, antLineCtx;
+    let antLineAnimId = null;
+    let antLineDashOffset = 0;
+    let antLinePoints = null;
+
+    function initAntLineCanvas() {
+        antLineCanvas = document.getElementById('antline-canvas');
+        antLineCtx = antLineCanvas.getContext('2d');
+        resizeCanvas();
+        window.addEventListener('resize', resizeCanvas);
+    }
+
+    function resizeCanvas() {
+        antLineCanvas.width = window.innerWidth;
+        antLineCanvas.height = window.innerHeight;
+        if (antLinePoints) drawAntLineFrame();
+    }
+
+    function drawAntLine(item) {
+        // Calculate positions of the two document panels
+        const panelA = document.getElementById('panelA');
+        const panelB = document.getElementById('panelB');
+        if (!panelA || !panelB) return;
+
+        const rectA = panelA.getBoundingClientRect();
+        const rectB = panelB.getBoundingClientRect();
+
+        // Approximate: use vertical center of the panels (ideal would be paragraph position)
+        // For now, draw from right edge of panel A to left edge of panel B, vertically centered
+        const midY = rectA.top + rectA.height / 2;
+
+        antLinePoints = {
+            x1: rectA.right - 2,
+            y1: midY,
+            x2: rectB.left + 2,
+            y2: midY,
+            color: COLORS[item.type] || '#3b82f6'
+        };
+
+        if (antLineAnimId) cancelAnimationFrame(antLineAnimId);
+        animateAntLine();
+    }
+
+    function animateAntLine() {
+        antLineAnimId = requestAnimationFrame(animateAntLine);
+        antLineDashOffset -= 0.5;
+        drawAntLineFrame();
+    }
+
+    function drawAntLineFrame() {
+        if (!antLinePoints || !antLineCtx) return;
+        const ctx = antLineCtx;
+        const p = antLinePoints;
+
+        ctx.clearRect(0, 0, antLineCanvas.width, antLineCanvas.height);
+        ctx.beginPath();
+        ctx.setLineDash([6, 4]);
+        ctx.lineDashOffset = antLineDashOffset;
+        ctx.strokeStyle = p.color;
+        ctx.lineWidth = 2;
+
+        // Draw a curved connector between the two points
+        const midX = (p.x1 + p.x2) / 2;
+        ctx.moveTo(p.x1, p.y1);
+        ctx.bezierCurveTo(midX, p.y1, midX, p.y2, p.x2, p.y2);
+        ctx.stroke();
+    }
+
+    function clearAntLine() {
+        if (antLineAnimId) {
+            cancelAnimationFrame(antLineAnimId);
+            antLineAnimId = null;
+        }
+        antLinePoints = null;
+        if (antLineCtx) {
+            antLineCtx.clearRect(0, 0, antLineCanvas.width, antLineCanvas.height);
+        }
+    }
+
+    // ============================================================
+    // SCROLL SYNC
+    // ============================================================
+    // Note: Scroll sync between OnlyOffice iframes is complex due to cross-origin restrictions
+    // in the WASM version. We rely on "Select paragraph" to scroll, rather than manual scrollTop sync.
+
+    // ============================================================
+    // BOOT
+    // ============================================================
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', init);
+    } else {
+        init();
+    }
+})();
+</script>
+
+</body>
+</html>
